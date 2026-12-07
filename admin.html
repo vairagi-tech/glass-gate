@@ -32,7 +32,7 @@ th{color:var(--subtle);font-weight:600}
 </head>
 <body>
 <div class="wrap">
-  <h1>Glass key admin</h1>
+  <h1>Vairagi Jugaad key admin</h1>
   <div class="row" id="login">
     <input id="secret" type="password" placeholder="admin password" style="flex:1">
     <button id="unlock">Unlock</button>
@@ -63,7 +63,7 @@ th{color:var(--subtle);font-weight:600}
           <option value="mac-arm">macOS (Apple Silicon)</option>
           <option value="mac-x64">macOS (Intel)</option>
         </select>
-        <input id="object" value="Glass-Setup-0.2.4.exe" placeholder="release file name" style="flex:1.2">
+        <input id="object" value="Vairagi.Jugaad.Setup.0.2.4.exe" placeholder="release file name" style="flex:1.2">
         <button id="gen">Generate key</button>
       </div>
       <table>
@@ -83,9 +83,9 @@ const headers = () => ({ 'content-type': 'application/json', 'x-admin-secret': s
 const shareLink = key => GATE_PAGE + '?key=' + key;
 const VERSION = '0.2.4';
 const FILES = {
-  'win': () => `Glass-Setup-${VERSION}.exe`,
-  'mac-arm': () => `Glass-${VERSION}-arm64.dmg`,
-  'mac-x64': () => `Glass-${VERSION}-x64.dmg`,
+  'win': () => `Vairagi.Jugaad.Setup.${VERSION}.exe`,
+  'mac-arm': () => `Vairagi.Jugaad-${VERSION}-arm64.dmg`,
+  'mac-x64': () => `Vairagi.Jugaad-${VERSION}-x64.dmg`,
 };
 $('#platform').onchange = () => { $('#object').value = FILES[$('#platform').value](); };
 
