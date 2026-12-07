@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Key admin</title>
+<style>
+:root{color-scheme:dark;--accent:#3b82f6;--bg:#0b0d10;--border-strong:#2b333b;--danger:#f87171;--danger-bg:#3a2226;--field:#0e1216;--line:#1e252b;--link:#7fb2ff;--muted:#9aa4ad;--neutral-bg:#2a2f36;--ok:#4ade80;--ok-bg:#113524;--on-accent:#fff;--subtle:#8a949d;--text:#e7eaee} /* dev-touch-allow: standalone page, this :root is its token file */
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);padding:24px}
+.wrap{max-width:900px;margin:0 auto}
+h1{font-size:18px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+input,select{padding:10px 12px;border-radius:9px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);font-size:13px}
+button{padding:10px 14px;border:0;border-radius:9px;background:var(--accent);color:var(--on-accent);font-weight:600;cursor:pointer;font-size:13px}
+button.rev{background:var(--danger-bg);color:var(--danger)}
+button.copy{background:var(--line);color:var(--text)}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:12.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--subtle);font-weight:600}
+.pill{padding:2px 8px;border-radius:999px;font-size:11px}
+.active{background:var(--ok-bg);color:var(--ok)}.used{background:var(--neutral-bg);color:var(--muted)}.revoked{background:var(--danger-bg);color:var(--danger)}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--muted)}
+.link{color:var(--link);word-break:break-all;font-size:12.5px}
+.msg{font-size:13px;min-height:18px;margin:8px 0}.err{color:var(--danger)}.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Access key admin</h1>
+  <div class="row" id="login">
+    <input id="secret" type="password" placeholder="admin password" style="flex:1">
+    <button id="unlock">Unlock</button>
+  </div>
+  <div id="panel" hidden>
+    <div class="row">
+      <input id="label" placeholder="who is this for?" style="flex:1">
+      <select id="platform">
+        <option value="win">Windows</option>
+        <option value="mac-arm">macOS (Apple Silicon)</option>
+        <option value="mac-x64">macOS (Intel)</option>
+        <option value="any">Any</option>
+      </select>
+      <input id="object" value="Glass-Setup-0.2.4.exe" placeholder="release file name" style="flex:1.2">
+      <button id="gen">Generate key</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <table>
+      <thead><tr><th>Label</th><th>Platform</th><th>Status</th><th>Uses</th><th>Key</th><th></th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+<script>
+const API = 'https://uwubhxhhdkpuigbhyjar.supabase.co/functions/v1/gate';
+const GATE_PAGE = new URL('./', location.href).toString();
+const $ = s => document.querySelector(s);
+let secret = sessionStorage.getItem('gate-admin') || '';
+
+const headers = () => ({ 'content-type': 'application/json', 'x-admin-secret': secret });
+const shareLink = key => GATE_PAGE + '?key=' + key;
+
+function show(text, cls) { const m = $('#msg'); m.textContent = text; m.className = 'msg ' + (cls || ''); }
+
+function cell(text, className) {
+  const td = document.createElement('td');
+  if (className) td.className = className;
+  td.textContent = text;
+  return td;
+}
+
+function button(text, className, onClick) {
+  const td = document.createElement('td');
+  const b = document.createElement('button');
+  b.className = className;
+  b.textContent = text;
+  b.onclick = onClick;
+  td.appendChild(b);
+  return td;
+}
+
+async function copy(text) {
+  await navigator.clipboard.writeText(text);
+  show('Share link copied.', 'ok');
+}
+
+async function load() {
+  const r = await fetch(API + '/admin/list', { headers: headers() });
+  if (!r.ok) return false;
+  const { keys } = await r.json();
+  const rows = $('#rows');
+  rows.replaceChildren();
+  for (const k of keys) {
+    const tr = document.createElement('tr');
+    tr.appendChild(cell(k.label || '—'));
+    tr.appendChild(cell(k.platform));
+    const status = cell('');
+    const pill = document.createElement('span');
+    pill.className = 'pill ' + k.status;
+    pill.textContent = k.status;
+    status.appendChild(pill);
+    tr.appendChild(status);
+    tr.appendChild(cell(k.used_count + '/' + k.max_uses));
+    tr.appendChild(cell(k.key.slice(0, 10) + '…', 'mono'));
+    tr.appendChild(k.status === 'active' ? button('Copy link', 'copy', () => copy(shareLink(k.key))) : cell(''));
+    tr.appendChild(k.status !== 'revoked' ? button('Revoke', 'rev', () => revoke(k.key)) : cell(''));
+    rows.appendChild(tr);
+  }
+  return true;
+}
+
+async function unlock() {
+  if (await load()) {
+    sessionStorage.setItem('gate-admin', secret);
+    $('#login').hidden = true;
+    $('#panel').hidden = false;
+    show('');
+  } else {
+    sessionStorage.removeItem('gate-admin');
+    show('Wrong password.', 'err');
+    $('#panel').hidden = true;
+  }
+}
+
+async function revoke(key) {
+  if (!confirm('Revoke this key? New downloads with it stop immediately.')) return;
+  await fetch(API + '/admin/revoke', { method: 'POST', headers: headers(), body: JSON.stringify({ key }) });
+  await load();
+  show('Key revoked.', 'ok');
+}
+
+$('#unlock').onclick = () => { secret = $('#secret').value; unlock(); };
+$('#secret').addEventListener('keydown', e => { if (e.key === 'Enter') $('#unlock').click(); });
+
+$('#gen').onclick = async () => {
+  const body = { label: $('#label').value, platform: $('#platform').value, object_path: $('#object').value.trim() };
+  if (!body.object_path) return show('Enter the release file name.', 'err');
+  const r = await fetch(API + '/admin/generate', { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) return show('Could not generate a key.', 'err');
+  $('#label').value = '';
+  await load();
+  await copy(shareLink(d.key)).catch(() => show('Key created: ' + shareLink(d.key), 'ok'));
+};
+
+if (secret) unlock();
+</script>
+</body>
+</html>
