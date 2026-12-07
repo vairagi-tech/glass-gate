@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Download access</title>
+<style>
+:root{color-scheme:dark;--accent:#3b82f6;--bg:#0b0d10;--border:#232a31;--border-strong:#2b333b;--danger:#f87171;--field:#0e1216;--muted:#9aa4ad;--ok:#4ade80;--on-accent:#fff;--surface:#14181d;--text:#e7eaee} /* dev-touch-allow: standalone page, this :root is its token file */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text)}
+.card{width:min(420px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px}
+h1{font-size:19px;margin:0 0 4px}
+p{color:var(--muted);font-size:13px;margin:0 0 20px}
+input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);font-size:14px}
+button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:10px;background:var(--accent);color:var(--on-accent);font-size:14px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+.msg{margin-top:14px;font-size:13px;min-height:18px}
+.err{color:var(--danger)}.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Enter your access key</h1>
+  <p>Paste the key you were given to download your copy.</p>
+  <input id="key" placeholder="access key" autocomplete="off" spellcheck="false">
+  <button id="go">Download</button>
+  <div class="msg" id="msg"></div>
+</div>
+<script>
+const API = 'https://uwubhxhhdkpuigbhyjar.supabase.co/functions/v1/gate';
+const $ = s => document.querySelector(s);
+const MESSAGES = {
+  denied: 'This key is not valid or has been revoked.',
+  used: 'This key has already been used.',
+  no_file: 'No file is attached to this key yet.',
+  rate_limited: 'Too many attempts. Wait a minute.'
+};
+const fromUrl = new URLSearchParams(location.search).get('key');
+if (fromUrl) $('#key').value = fromUrl;
+
+function show(text, cls) { const m = $('#msg'); m.textContent = text; m.className = 'msg ' + (cls || ''); }
+
+$('#go').onclick = async () => {
+  const key = $('#key').value.trim();
+  if (!key) return show('Enter a key.', 'err');
+  $('#go').disabled = true;
+  show('Checking…');
+  try {
+    const r = await fetch(API + '/download', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key })
+    });
+    const d = await r.json();
+    if (r.ok && d.url) { show('Starting download…', 'ok'); location.href = d.url; return; }
+    show(MESSAGES[d.error] || 'Could not verify this key.', 'err');
+  } catch (e) {
+    show('Network error. Try again.', 'err');
+  }
+  $('#go').disabled = false;
+};
+$('#key').addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
+</script>
+</body>
+</html>
