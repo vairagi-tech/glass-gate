@@ -40,7 +40,6 @@ th{color:var(--subtle);font-weight:600}
         <option value="win">Windows</option>
         <option value="mac-arm">macOS (Apple Silicon)</option>
         <option value="mac-x64">macOS (Intel)</option>
-        <option value="any">Any</option>
       </select>
       <input id="object" value="Glass-Setup-0.2.4.exe" placeholder="release file name" style="flex:1.2">
       <button id="gen">Generate key</button>
@@ -60,6 +59,13 @@ let secret = sessionStorage.getItem('gate-admin') || '';
 
 const headers = () => ({ 'content-type': 'application/json', 'x-admin-secret': secret });
 const shareLink = key => GATE_PAGE + '?key=' + key;
+const VERSION = '0.2.4';
+const FILES = {
+  'win': () => `Glass-Setup-${VERSION}.exe`,
+  'mac-arm': () => `Glass-${VERSION}-arm64.dmg`,
+  'mac-x64': () => `Glass-${VERSION}-x64.dmg`,
+};
+$('#platform').onchange = () => { $('#object').value = FILES[$('#platform').value](); };
 
 function show(text, cls) { const m = $('#msg'); m.textContent = text; m.className = 'msg ' + (cls || ''); }
 
