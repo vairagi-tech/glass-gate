@@ -24,31 +24,53 @@ th{color:var(--subtle);font-weight:600}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--muted)}
 .link{color:var(--link);word-break:break-all;font-size:12.5px}
 .msg{font-size:13px;min-height:18px;margin:8px 0}.err{color:var(--danger)}.ok{color:var(--ok)}
+.tabs{display:flex;gap:8px;margin:16px 0 4px}
+.tab{background:var(--line);color:var(--muted);font-weight:600}
+.tab.sel{background:var(--accent);color:var(--on-accent)}
+.yes{color:var(--ok)}.no{color:var(--subtle)}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>Access key admin</h1>
+  <h1>Glass key admin</h1>
   <div class="row" id="login">
     <input id="secret" type="password" placeholder="admin password" style="flex:1">
     <button id="unlock">Unlock</button>
   </div>
   <div id="panel" hidden>
-    <div class="row">
-      <input id="label" placeholder="who is this for?" style="flex:1">
-      <select id="platform">
-        <option value="win">Windows</option>
-        <option value="mac-arm">macOS (Apple Silicon)</option>
-        <option value="mac-x64">macOS (Intel)</option>
-      </select>
-      <input id="object" value="Glass-Setup-0.2.4.exe" placeholder="release file name" style="flex:1.2">
-      <button id="gen">Generate key</button>
+    <div class="tabs">
+      <button class="tab sel" id="tab-lic" data-tab="lic">App keys</button>
+      <button class="tab" id="tab-dl" data-tab="dl">Download keys</button>
     </div>
     <div class="msg" id="msg"></div>
-    <table>
-      <thead><tr><th>Label</th><th>Platform</th><th>Status</th><th>Uses</th><th>Key</th><th></th><th></th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
+
+    <div id="view-lic">
+      <div class="row">
+        <input id="lic-label" placeholder="who is this app key for?" style="flex:1">
+        <button id="lic-gen">Generate app key</button>
+      </div>
+      <table>
+        <thead><tr><th>Label</th><th>Status</th><th>Activated on a device</th><th>Last seen</th><th>Key</th><th></th><th></th><th></th></tr></thead>
+        <tbody id="lic-rows"></tbody>
+      </table>
+    </div>
+
+    <div id="view-dl" hidden>
+      <div class="row">
+        <input id="label" placeholder="who is this for?" style="flex:1">
+        <select id="platform">
+          <option value="win">Windows</option>
+          <option value="mac-arm">macOS (Apple Silicon)</option>
+          <option value="mac-x64">macOS (Intel)</option>
+        </select>
+        <input id="object" value="Glass-Setup-0.2.4.exe" placeholder="release file name" style="flex:1.2">
+        <button id="gen">Generate key</button>
+      </div>
+      <table>
+        <thead><tr><th>Label</th><th>Platform</th><th>Status</th><th>Uses</th><th>Key</th><th></th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
   </div>
 </div>
 <script>
@@ -116,8 +138,70 @@ async function load() {
   return true;
 }
 
+function fmtDate(s) {
+  if (!s) return '—';
+  const d = new Date(s);
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+async function copyKey(key) {
+  await navigator.clipboard.writeText(key);
+  show('App key copied.', 'ok');
+}
+
+async function loadLicenses() {
+  const r = await fetch(API + '/admin/license/list', { headers: headers() });
+  if (!r.ok) return false;
+  const { keys } = await r.json();
+  const rows = $('#lic-rows');
+  rows.replaceChildren();
+  for (const k of keys) {
+    const tr = document.createElement('tr');
+    tr.appendChild(cell(k.label || '—'));
+    const status = cell('');
+    const pill = document.createElement('span');
+    pill.className = 'pill ' + k.status;
+    pill.textContent = k.status;
+    status.appendChild(pill);
+    tr.appendChild(status);
+    tr.appendChild(cell(k.device_id ? 'yes' : 'no', k.device_id ? 'yes' : 'no'));
+    tr.appendChild(cell(fmtDate(k.last_seen), 'mono'));
+    tr.appendChild(cell(k.key.slice(0, 10) + '…', 'mono'));
+    tr.appendChild(button('Copy key', 'copy', () => copyKey(k.key)));
+    tr.appendChild(k.device_id && k.status !== 'revoked' ? button('Reset device', 'copy', () => resetDevice(k.key)) : cell(''));
+    tr.appendChild(k.status !== 'revoked' ? button('Turn off', 'rev', () => revokeLicense(k.key)) : cell(''));
+    rows.appendChild(tr);
+  }
+  return true;
+}
+
+async function revokeLicense(key) {
+  if (!confirm('Turn off this app key? The app stops working on its device within a few hours, and at once the next time it is opened.')) return;
+  await fetch(API + '/admin/license/revoke', { method: 'POST', headers: headers(), body: JSON.stringify({ key }) });
+  await loadLicenses();
+  show('App key turned off.', 'ok');
+}
+
+async function resetDevice(key) {
+  if (!confirm('Unbind this key from its current device? The next device to enter it will claim it.')) return;
+  await fetch(API + '/admin/license/reset-device', { method: 'POST', headers: headers(), body: JSON.stringify({ key }) });
+  await loadLicenses();
+  show('Device unbound.', 'ok');
+}
+
+let currentTab = 'lic';
+function selectTab(tab) {
+  currentTab = tab;
+  $('#tab-lic').classList.toggle('sel', tab === 'lic');
+  $('#tab-dl').classList.toggle('sel', tab === 'dl');
+  $('#view-lic').hidden = tab !== 'lic';
+  $('#view-dl').hidden = tab !== 'dl';
+  show('');
+  (tab === 'lic' ? loadLicenses() : load());
+}
+
 async function unlock() {
-  if (await load()) {
+  if (await loadLicenses()) {
     sessionStorage.setItem('gate-admin', secret);
     $('#login').hidden = true;
     $('#panel').hidden = false;
@@ -138,6 +222,17 @@ async function revoke(key) {
 
 $('#unlock').onclick = () => { secret = $('#secret').value; unlock(); };
 $('#secret').addEventListener('keydown', e => { if (e.key === 'Enter') $('#unlock').click(); });
+$('#tab-lic').onclick = () => selectTab('lic');
+$('#tab-dl').onclick = () => selectTab('dl');
+
+$('#lic-gen').onclick = async () => {
+  const r = await fetch(API + '/admin/license/generate', { method: 'POST', headers: headers(), body: JSON.stringify({ label: $('#lic-label').value }) });
+  const d = await r.json();
+  if (!r.ok) return show('Could not generate an app key.', 'err');
+  $('#lic-label').value = '';
+  await loadLicenses();
+  await copyKey(d.key).catch(() => show('App key created: ' + d.key, 'ok'));
+};
 
 $('#gen').onclick = async () => {
   const body = { label: $('#label').value, platform: $('#platform').value, object_path: $('#object').value.trim() };
